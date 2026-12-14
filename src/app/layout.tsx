@@ -21,7 +21,7 @@ const plex = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "ALG-BOOKS — نظام إدارة المكتبة والمطبعة",
   description:
-    "نظام احترافي لإدارة الكتب والمذكرات وملفات PDF والتقطيع والطباعة وطلبات الطلاب وتكاليف المواد والمبيعات — م/ وائل الجمال 01222355769",
+    "نظام لإدارة الكتب وملفات PDF والطباعة والمبيعات النقدية والمخزون.",
 };
 
 export const viewport: Viewport = {

@@ -35,7 +35,7 @@ function OrdersInner() {
     return list.filter((o: any) => {
       if (status && o.status !== status) return false;
       if (q.trim()) {
-        const hay = `${o.orderNo} ${o.studentName ?? ""}`.toLowerCase();
+        const hay = String(o.orderNo).toLowerCase();
         if (!hay.includes(q.trim().toLowerCase())) return false;
       }
       return true;
@@ -91,7 +91,7 @@ function OrdersInner() {
         <div className="px-4 py-3 flex gap-2.5 flex-wrap" style={{ borderBottom: "1px solid var(--line)" }}>
           <div className="relative flex-1 min-w-[220px]">
             <Search size={15} className="absolute top-1/2 -translate-y-1/2 start-2.5" style={{ color: "var(--muted)" }} />
-            <input data-global-search className="field" style={{ paddingInlineStart: 30 }} placeholder="ابحث برقم الطلب أو اسم الطالب… (Ctrl+F)" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input data-global-search className="field" style={{ paddingInlineStart: 30 }} placeholder="ابحث برقم الطلب… (Ctrl+F)" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <select className="field w-auto min-w-[180px]" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">كل الحالات</option>
@@ -109,7 +109,7 @@ function OrdersInner() {
                 <tr>
                   <th>رقم الطلب</th>
                   <th>التاريخ</th>
-                  <th>الطالب</th>
+                  <th>طريقة البيع</th>
                   <th>البنود</th>
                   <th>أوراق</th>
                   <th>الخصم</th>
@@ -127,7 +127,7 @@ function OrdersInner() {
                       {dateAr(o.createdAt)}
                       <span className="block stamp">{timeAr(o.createdAt)}</span>
                     </td>
-                    <td className="font-semibold">{o.studentName ?? <span style={{ color: "var(--muted)" }}>—</span>}</td>
+                    <td className="font-semibold">بيع نقدي</td>
                     <td className="mono">{o.items?.length ?? 0}</td>
                     <td className="mono">{o.items?.reduce((a: number, i: any) => a + (i.sheets ?? 0) * (i.qty ?? 1), 0) ?? 0}</td>
                     <td className="mono" style={{ color: Number(o.discountAmount) ? "var(--red)" : "var(--muted)" }}>
@@ -196,7 +196,7 @@ function OrderDetail({ order, onClose, onStatus, busy }: any) {
       open={!!order}
       onClose={onClose}
       title={`إيصال طلب ${order.orderNo}`}
-      sub={`${order.studentName ?? "بدون اسم"} · ${dateAr(order.createdAt)} ${timeAr(order.createdAt)}`}
+      sub={`بيع نقدي · ${dateAr(order.createdAt)} ${timeAr(order.createdAt)}`}
       width={760}
       footer={
         <>
@@ -227,7 +227,6 @@ function OrderDetail({ order, onClose, onStatus, busy }: any) {
           <tr>
             <th>البند</th>
             <th>المادة</th>
-            <th>المعلّم</th>
             <th>كمية</th>
             <th>أوراق</th>
             <th>وحدة</th>
@@ -239,7 +238,6 @@ function OrderDetail({ order, onClose, onStatus, busy }: any) {
             <tr key={i.id}>
               <td className="font-semibold">{i.label}</td>
               <td className="text-[12px]">{i.subject ?? "—"}</td>
-              <td className="text-[12px]">{i.teacher ?? "—"}</td>
               <td className="mono">{i.qty}</td>
               <td className="mono">{(i.sheets ?? 0) * (i.qty ?? 1)}</td>
               <td className="mono">{egp(Number(i.unitPrice))}</td>

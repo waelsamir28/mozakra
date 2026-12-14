@@ -73,12 +73,11 @@ export async function listBackups() {
 
 export async function bootstrap() {
   await ensureSeed();
-  const [stages, grades, subjects, teachers, books, parts, orders, orderItems, materials, invTxns, ops, logs, sales] =
+  const [stages, grades, subjects, books, parts, orders, orderItems, materials, invTxns, ops, logs, sales] =
     await Promise.all([
       db.select().from(t.educationalStages).orderBy(t.educationalStages.sortOrder),
       db.select().from(t.grades).orderBy(t.grades.sortOrder),
       db.select().from(t.subjects).orderBy(t.subjects.sortOrder),
-      db.select().from(t.teachers).orderBy(t.teachers.name),
       db.select().from(t.books).orderBy(desc(t.books.updatedAt)),
       db.select().from(t.bookParts).orderBy(t.bookParts.sortOrder, t.bookParts.id),
       db.select().from(t.orders).orderBy(desc(t.orders.createdAt)).limit(150),
@@ -90,7 +89,6 @@ export async function bootstrap() {
       db.select().from(t.sales),
     ]);
 
-  const teacherMap = new Map(teachers.map((x) => [x.id, x]));
   const subjectMap = new Map(subjects.map((x) => [x.id, x]));
   const gradeMap = new Map(grades.map((x) => [x.id, x]));
   const stageMap = new Map(stages.map((x) => [x.id, x]));
@@ -113,7 +111,6 @@ export async function bootstrap() {
 
   const enrichedBooks = books.map((b) => ({
     ...b,
-    teacherName: teacherMap.get(b.teacherId)?.name ?? "—",
     subjectName: subjectMap.get(b.subjectId)?.name ?? "—",
     gradeName: gradeMap.get(b.gradeId)?.name ?? "—",
     stageName: stageMap.get(b.stageId)?.name ?? "—",
@@ -163,7 +160,6 @@ export async function bootstrap() {
     stages,
     grades,
     subjects,
-    teachers,
     books: enrichedBooks,
     orders: enrichedOrders,
     materials,
@@ -326,7 +322,7 @@ export async function handleAction(action: string, b: Record<string, any>): Prom
         .insert(t.orders)
         .values({
           orderNo,
-          studentName: b.studentName ?? null,
+          studentName: null,
           status,
           subtotal: String(subtotal),
           discountPct: String(discountPct),
@@ -348,7 +344,7 @@ export async function handleAction(action: string, b: Record<string, any>): Prom
           partId: i.partId ?? null,
           label: String(i.label ?? "بند"),
           subject: i.subject ?? null,
-          teacher: i.teacher ?? null,
+          teacher: null,
           qty: num(i.qty) || 1,
           sheets: num(i.sheets),
           mode: i.mode ?? "bw",
@@ -384,7 +380,6 @@ export async function handleAction(action: string, b: Record<string, any>): Prom
           status,
           paymentStatus: b.paymentStatus ?? current.paymentStatus,
           notes: "notes" in b ? b.notes : current.notes,
-          studentName: "studentName" in b ? b.studentName : current.studentName,
           confirmedAt: confirmed ? (current.confirmedAt ?? new Date()) : null,
         })
         .where(eq(t.orders.id, id));

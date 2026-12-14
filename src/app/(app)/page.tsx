@@ -8,7 +8,7 @@ import {
   BookPlus,
   FileUp,
   Scissors,
-  UserPlus,
+  ShoppingCart,
   Printer,
   FileBarChart,
   ArrowLeft,
@@ -57,7 +57,7 @@ export default function DashboardPage() {
     { label: "كتاب جديد", latin: "NEW BOOK", icon: BookPlus, to: "/books?new=1" },
     { label: "استيراد PDF", latin: "IMPORT", icon: FileUp, to: "/pdf?import=1" },
     { label: "تقطيع PDF", latin: "SPLIT", icon: Scissors, to: "/pdf?split=1" },
-    { label: "طلب طالب", latin: "ORDER", icon: UserPlus, to: "/orders?new=1" },
+    { label: "بيع جديد", latin: "SALE", icon: ShoppingCart, to: "/orders?new=1" },
     { label: "سلة الطباعة", latin: "PRINT", icon: Printer, to: "/printing" },
     { label: "تقرير اليوم", latin: "REPORT", icon: FileBarChart, to: "/reports" },
   ];
@@ -92,7 +92,7 @@ export default function DashboardPage() {
             {data?.library?.name}
           </h1>
           <p className="mt-1.5 text-[13.5px] max-w-xl" style={{ color: "#cbd5e1" }}>
-            إدارة الكتب والأجزاء · تقطيع PDF · تسعير الطباعة · طلبات الطلاب · المخزون والتقارير
+            إدارة الكتب والأجزاء · تقطيع PDF · تسعير الطباعة · المبيعات النقدية · المخزون والتقارير
           </p>
 
           <div className="flex flex-wrap gap-x-8 gap-y-2 mt-4">
@@ -187,7 +187,7 @@ export default function DashboardPage() {
                     />
                   </div>
                   <p className="text-[11px] mt-1 truncate" style={{ color: "var(--muted)" }}>
-                    {b.subjectName} · {b.teacherName}
+                    {b.subjectName}
                   </p>
                 </div>
               </div>
@@ -212,7 +212,7 @@ export default function DashboardPage() {
                     </span>
                   </div>
                   <div className="flex items-center gap-2 mt-1">
-                    <span className="text-[12.5px] truncate">{o.studentName ?? "بدون اسم"}</span>
+                    <span className="text-[12.5px] truncate">بيع نقدي</span>
                     <span className="mono text-[12.5px] font-bold ms-auto" style={{ color: "var(--accent)" }}>
                       {egp(Number(o.total))} ج.م
                     </span>
@@ -323,7 +323,6 @@ export default function DashboardPage() {
                   <img src={b.cover ?? "/images/cover-a.jpg"} alt="" className="h-9 w-7 object-cover rounded-[2px]" />
                   <div className="min-w-0">
                     <p className="text-[12px] font-bold truncate">{b.title}</p>
-                    <p className="stamp">{b.teacherName}</p>
                   </div>
                 </div>
               ))
@@ -345,7 +344,7 @@ export default function DashboardPage() {
       <div className="px-6 mt-6 flex items-center gap-3 flex-wrap">
         <Badge tone="blue">SQLite/PostgreSQL · معاملات مضمّنة</Badge>
         <Badge>الأسعار محفوظة مع كل طلب</Badge>
-        <Badge tone="amber">الفتح في Foxit لا يسجل الطباعة تلقائياً</Badge>
+        <Badge tone="amber">فتح PDF لا يسجل الطباعة تلقائياً</Badge>
         <span className="stamp ms-auto">ALG-BOOKS · {data?.library?.developer} · {data?.library?.phone}</span>
       </div>
     </div>
@@ -363,7 +362,7 @@ function toneOf(s: string) {
   )[s] ?? "slate";
 }
 function printLabel(s: string) {
-  return ({ prepared: "محضّر", opened: "فُتح في Foxit", confirmed: "مؤكَّد", completed: "مكتمل", cancelled: "ملغي" } as Record<string, string>)[s] ?? s;
+  return ({ prepared: "محضّر", opened: "فُتح PDF", confirmed: "مؤكَّد", completed: "مكتمل", cancelled: "ملغي" } as Record<string, string>)[s] ?? s;
 }
 function printTone(s: string) {
   return ({ prepared: "slate", opened: "blue", confirmed: "amber", completed: "green", cancelled: "red" } as Record<string, string>)[s] ?? "slate";

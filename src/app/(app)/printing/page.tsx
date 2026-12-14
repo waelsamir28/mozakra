@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ExternalLink, Printer, Play, CheckCircle2, XCircle, Save, AlertTriangle } from "lucide-react";
+import { ExternalLink, Printer, Play, CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
 import { useApp, egp, relTime, dateAr } from "@/lib/store";
 import { Band, Badge, Modal, Spinner, Empty, StatusPill, Field } from "@/components/ui";
 import { calcPrice, computeSheets, BINDING_LABELS, MODE_LABELS, PRINT_STATUS, type PricingConfig } from "@/lib/pricing";
@@ -11,77 +11,31 @@ const tone = (s: string) => PRINT_STATUS.find((x) => x.key === s)?.tone ?? "slat
 
 export default function PrintingPage() {
   const { data, loading, action, refresh, toast } = useApp();
-  const [settings, setSettings] = useState<any>(null);
   const [creating, setCreating] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (data && !settings) setSettings({ ...data.printing });
-  }, [data, settings]);
 
   const pricing: PricingConfig | undefined = data?.pricing;
 
-  const saveSettings = async () => {
-    setBusy(true);
-    try {
-      await action({ action: "saveSettings", settings: { printing: settings } });
-      toast("تم حفظ إعدادات الطباعة", "ok");
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "فشل الحفظ", "err");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (loading || !settings) return <Spinner label="جارٍ تحميل مركز الطباعة…" />;
+  if (loading) return <Spinner label="جارٍ تحميل مركز الطباعة…" />;
 
   const ops = data?.ops ?? [];
 
   return (
     <div className="pb-10 grid grid-cols-1 xl:grid-cols-[360px_1fr] gap-4">
-      {/* Foxit integration */}
+      {/* browser printing */}
       <div className="flex flex-col gap-4">
         <section className="card overflow-hidden">
-          <Band idx="٠٥" title="تكامل Foxit" sub="FOXIT PRINT INTEGRATION" />
+          <Band idx="٠٥" title="الطباعة عبر المتصفح" sub="BROWSER PRINTING" />
           <div className="p-4 flex flex-col gap-3">
-            <Field label="مسار Foxit Reader / Editor" latin="EXECUTABLE PATH">
-              <input className="field mono text-[12px]" dir="ltr" value={settings.foxitPath ?? ""} onChange={(e) => setSettings((s: any) => ({ ...s, foxitPath: e.target.value }))} />
-            </Field>
-            <Field label="الطابعة الافتراضية" latin="DEFAULT PRINTER">
-              <input className="field" value={settings.defaultPrinter ?? ""} onChange={(e) => setSettings((s: any) => ({ ...s, defaultPrinter: e.target.value }))} />
-            </Field>
-            <label className="flex items-center gap-2 text-[13px] font-semibold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={!!settings.defaultDuplex}
-                onChange={(e) => setSettings((s: any) => ({ ...s, defaultDuplex: e.target.checked }))}
-                style={{ accentColor: "var(--primary)", width: 15, height: 15 }}
-              />
-              الطباعة الافتراضية على الوجهين (Duplex)
-            </label>
-            <label className="flex items-center gap-2 text-[13px] font-semibold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={!!settings.autoOpen}
-                onChange={(e) => setSettings((s: any) => ({ ...s, autoOpen: e.target.checked }))}
-                style={{ accentColor: "var(--primary)", width: 15, height: 15 }}
-              />
-              فتح الملف تلقائياً عند التحضير
-            </label>
-            <button className="btn btn-primary" onClick={saveSettings} disabled={busy}>
-              <Save size={14} /> حفظ الإعدادات
-            </button>
-
-            <div className="p-2.5 rounded-[3px] text-[12px] leading-relaxed" style={{ background: "rgba(245,158,11,.1)", border: "1px solid rgba(245,158,11,.35)" }}>
-              <strong style={{ color: "var(--accent)" }}>قاعدة مهمة:</strong> فتح الملف في Foxit{" "}
-              <strong>لا يُسجَّل</strong> كعملية طباعة مكتملة. الحالة تبقى «فُتح في Foxit» حتى يؤكد المستخدم الطباعة يدوياً.
+            <div className="p-3 rounded-[3px] text-[12px] leading-relaxed" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }}>
+              <p className="font-bold flex items-center gap-2"><Printer size={15} /> افتح ملف PDF في عارض المتصفح للطباعة</p>
+              <p className="mt-1" style={{ color: "var(--muted)" }}>اختر الطابعة وخيارات الوجهين من نافذة الطباعة التي يوفرها نظام التشغيل. لا تستطيع صفحة الويب تعداد الطابعات أو تشغيل الطباعة بصمت.</p>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               {(
                 [
                   ["محضّر", "prepared"],
-                  ["فُتح في Foxit", "opened"],
+                  ["فُتح PDF", "opened"],
                   ["مؤكَّد", "confirmed"],
                   ["مكتمل", "completed"],
                 ] as [string, string][]
@@ -102,7 +56,7 @@ export default function PrintingPage() {
             </button>
           </Band>
           <div className="p-4 text-[12.5px] leading-relaxed" style={{ color: "var(--muted)" }}>
-            اختر كتاباً أو جزءاً، يُحسب عدد الأوراق المادية والتكلفة من محرك التسعير، ثم يُفتح الملف في Foxit لإتمام الطباعة.
+            اختر كتاباً أو جزءاً، تُحسب التكلفة، ثم افتح ملف PDF واطبعه من عارض المتصفح.
           </div>
         </section>
       </div>
@@ -148,13 +102,22 @@ export default function PrintingPage() {
                       <div className="flex gap-1 flex-wrap">
                         <button
                           className="btn btn-ghost btn-sm"
-                          title="فتح الملف في Foxit"
+                          title="فتح PDF في عارض المتصفح"
                           onClick={async () => {
                             const book = (data?.books ?? []).find((b: any) => b.id === o.bookId);
-                            if (book?.filePath) window.open(`/api/file/${book.filePath}`, "_blank");
-                            await action({ action: "updateOp", id: o.id, status: "opened", notes: "فُتح الملف في Foxit — بانتظار تأكيد الطباعة" });
+                            if (!book?.filePath) {
+                              toast("لا يوجد ملف PDF محفوظ لهذه العملية", "err");
+                              return;
+                            }
+                            const pdfWindow = window.open(`/api/file/${encodeURIComponent(book.filePath)}`, "_blank");
+                            if (!pdfWindow) {
+                              toast("منع المتصفح فتح الملف — اسمح بالنوافذ المنبثقة ثم أعد المحاولة", "err");
+                              return;
+                            }
+                            pdfWindow.opener = null;
+                            await action({ action: "updateOp", id: o.id, status: "opened", notes: "فُتح ملف PDF في عارض المتصفح — بانتظار تأكيد الطباعة" });
                             await refresh();
-                            toast("فُتح الملف — الحالة الآن «فُتح في Foxit» ولم تُسجَّل الطباعة بعد", "info");
+                            toast("فُتح ملف PDF — أكّد تسجيل الطباعة بعد تنفيذها", "info");
                           }}
                         >
                           <ExternalLink size={13} />
@@ -258,7 +221,6 @@ function NewOpModal({ open, onClose, data, pricing }: any) {
         mode,
         duplex,
         binding,
-        printer: data?.printing?.defaultPrinter ?? null,
         notes: notes || null,
       });
       await refresh();
