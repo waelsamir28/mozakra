@@ -7,8 +7,9 @@ import * as t from "@/db/schema";
 import { ensureSeed, getSetting, setSetting, LIBRARY_DEFAULTS, PRINTING_DEFAULTS, BACKUP_DEFAULTS } from "@/lib/seed";
 import { DEFAULT_PRICING, calcPrice, type PricingConfig } from "@/lib/pricing";
 
-export const PDF_DIR = path.join(process.cwd(), ".data", "pdfs");
-export const BACKUP_DIR = path.join(process.cwd(), ".data", "backups");
+const DATA_DIR = process.env.ALG_BOOKS_DATA_DIR ?? path.join(process.cwd(), ".data");
+export const PDF_DIR = path.join(DATA_DIR, "pdfs");
+export const BACKUP_DIR = path.join(DATA_DIR, "backups");
 
 export const num = (v: unknown) => {
   const n = Number(v);
@@ -225,7 +226,6 @@ export async function handleAction(action: string, b: Record<string, any>): Prom
           stageId: num(b.stageId),
           gradeId: num(b.gradeId),
           subjectId: num(b.subjectId),
-          teacherId: num(b.teacherId),
           academicYear: b.academicYear ?? "2025/2026",
           solved: !!b.solved,
           colorPrint: !!b.colorPrint,
@@ -245,7 +245,7 @@ export async function handleAction(action: string, b: Record<string, any>): Prom
       const id = num(b.id);
       const patch: Record<string, any> = { updatedAt: new Date() };
       const allowed = [
-        "title", "stageId", "gradeId", "subjectId", "teacherId", "academicYear", "solved",
+        "title", "stageId", "gradeId", "subjectId", "academicYear", "solved",
         "colorPrint", "booklet", "description", "printNotes", "cover", "favorite", "pageCount",
         "filePath", "fileName", "fileSize", "thumbnail",
       ];
@@ -322,7 +322,6 @@ export async function handleAction(action: string, b: Record<string, any>): Prom
         .insert(t.orders)
         .values({
           orderNo,
-          studentName: null,
           status,
           subtotal: String(subtotal),
           discountPct: String(discountPct),
@@ -344,7 +343,6 @@ export async function handleAction(action: string, b: Record<string, any>): Prom
           partId: i.partId ?? null,
           label: String(i.label ?? "بند"),
           subject: i.subject ?? null,
-          teacher: null,
           qty: num(i.qty) || 1,
           sheets: num(i.sheets),
           mode: i.mode ?? "bw",
