@@ -39,6 +39,7 @@
     "typescript": "5.9.3"
   },
   "overrides": {
+    "node-gyp": "13.2.0",
     "tar": "8.1.8"
   },
   "build": {
