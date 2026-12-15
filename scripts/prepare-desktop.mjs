@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 
 if (process.platform !== "win32") {
@@ -15,6 +15,16 @@ const assets = [
 for (const [source, destination] of assets) {
   await mkdir(path.dirname(destination), { recursive: true });
   await cp(path.resolve(source), destination, { recursive: true, force: true });
+}
+
+const tracedModules = path.join(standalone, ".next", "node_modules");
+for (const entry of await readdir(tracedModules)) {
+  const tracedModule = path.join(tracedModules, entry);
+  if (!(await lstat(tracedModule)).isSymbolicLink()) continue;
+
+  const target = await realpath(tracedModule);
+  await rm(tracedModule, { recursive: true, force: true });
+  await cp(target, tracedModule, { recursive: true, force: true });
 }
 
 const runtimeDirectory = path.join(standalone, "runtime");
