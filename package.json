@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "desktop:package": "node scripts/prepare-desktop.mjs && electron-builder --win nsis --x64"
+    "desktop:package": "node scripts/prepare-desktop.mjs && electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
     "better-sqlite3": "13.2.0",
