@@ -17,7 +17,6 @@ export type BasketItem = {
   partId?: number | null;
   label: string;
   subject?: string | null;
-  teacher?: string | null;
   pages: number;
   sheets: number;
   mode: "bw" | "color";
@@ -128,7 +127,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const idx = b.findIndex((x) => x.key === item.key);
       if (idx >= 0) {
         const copy = [...b];
-        copy[idx] = { ...copy[idx], qty: copy[idx].qty + item.qty };
+        const qty = copy[idx].qty + item.qty;
+        copy[idx] = { ...copy[idx], qty, lineTotal: copy[idx].unitPrice * qty };
         return copy;
       }
       return [...b, item];

@@ -13,9 +13,10 @@ import {
   Boxes,
   BarChart3,
   Settings as Cog,
-  Minus,
   Square,
   X,
+  ZoomIn,
+  ZoomOut,
   PanelRightClose,
   PanelRightOpen,
   Moon,
@@ -29,6 +30,7 @@ import {
 } from "lucide-react";
 import { useApp, egp, type BasketItem } from "@/lib/store";
 import { Toasts, Badge } from "@/components/ui";
+import { calcPrice } from "@/lib/pricing";
 
 const NAV = [
   { href: "/", label: "لوحة التحكم", latin: "DASHBOARD", icon: LayoutDashboard },
@@ -44,10 +46,13 @@ const NAV = [
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { theme, toggleTheme, data, basket, basketOpen, setBasketOpen, toasts } = useApp();
+  const { theme, toggleTheme, data, basket, basketOpen, setBasketOpen, toasts, loading } = useApp();
   const [collapsed, setCollapsed] = useState(false);
-  const [locked, setLocked] = useState(false);
-  const [confirmClose, setConfirmClose] = useState(false);
+  const [zoom, setZoom] = useState(100);
+
+  useEffect(() => {
+    document.documentElement.style.zoom = `${zoom}%`;
+  }, [zoom]);
 
   // Global shortcuts — Ctrl+O import, Ctrl+F search, Ctrl+P printing, Esc handled by modals
   useEffect(() => {
@@ -69,7 +74,6 @@ export function Shell({ children }: { children: ReactNode }) {
           router.push("/books");
         }
       } else if (e.key === "Escape") {
-        setConfirmClose(false);
         if (basketOpen) setBasketOpen(false);
       }
     };
@@ -99,14 +103,15 @@ export function Shell({ children }: { children: ReactNode }) {
           — {data?.library?.name ?? "نظام إدارة المكتبة والمطبعة"}
         </span>
         <div className="ms-auto flex items-center">
-          <button className="titlebtn" onClick={() => setCollapsed((c) => !c)} title="تصغير الشريط الجانبي">
-            <Minus size={13} />
+          <button className="titlebtn" onClick={() => setZoom((z) => Math.max(80, z - 5))} title="تصغير عرض الصفحة" aria-label="تصغير عرض الصفحة">
+            <ZoomOut size={14} />
+          </button>
+          <span className="mono text-[10px] px-1" style={{ color: "rgba(203,213,225,.8)" }}>{zoom}%</span>
+          <button className="titlebtn" onClick={() => setZoom((z) => Math.min(125, z + 5))} title="تكبير عرض الصفحة" aria-label="تكبير عرض الصفحة">
+            <ZoomIn size={14} />
           </button>
           <button className="titlebtn" onClick={toggleFullscreen} title="تكبير / استعادة">
             <Square size={11} />
-          </button>
-          <button className="titlebtn" onClick={() => setConfirmClose(true)} title="إغلاق" style={{ color: "#fff" }}>
-            <X size={13} />
           </button>
         </div>
       </header>
@@ -181,18 +186,20 @@ export function Shell({ children }: { children: ReactNode }) {
               {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
               {!collapsed && <span>{theme === "dark" ? "المظهر الفاتح" : "المظهر الداكن"}</span>}
             </button>
-            {!collapsed ? (
+            {!collapsed && (data?.library?.phone || data?.library?.developer) ? (
               <div className="mt-2 px-2 pb-1">
                 <div className="stamp" style={{ color: "rgba(148,163,184,.7)" }}>SUPPORT</div>
-                <a
-                  href={`tel:${data?.library?.phone ?? "01222355769"}`}
-                  className="mono text-[12px] font-semibold flex items-center gap-1.5 mt-1 hover:underline"
-                  style={{ color: "var(--accent)" }}
-                >
-                  <Phone size={12} /> {data?.library?.phone ?? "01222355769"}
-                </a>
+                {data?.library?.phone ? (
+                  <a
+                    href={`tel:${data.library.phone}`}
+                    className="mono text-[12px] font-semibold flex items-center gap-1.5 mt-1 hover:underline"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    <Phone size={12} /> {data.library.phone}
+                  </a>
+                ) : null}
                 <div className="text-[11px] mt-0.5" style={{ color: "rgba(148,163,184,.75)" }}>
-                  {data?.library?.developer ?? "م/ وائل الجمال"}
+                  {data?.library?.developer}
                 </div>
               </div>
             ) : null}
@@ -262,57 +269,28 @@ export function Shell({ children }: { children: ReactNode }) {
         </button>
       ) : null}
 
-      {/* ── close confirmation ───────────────────────────── */}
-      <AnimatePresence>
-        {confirmClose ? (
-          <motion.div
-            className="fixed inset-0 z-[70] flex items-center justify-center p-6"
-            style={{ background: "rgba(2,6,23,.8)" }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <div className="card p-6 max-w-sm text-center" style={{ boxShadow: "var(--shadow)" }}>
-              <Logo size={44} />
-              <h3 className="mt-3 text-[16px] font-extrabold">إغلاق ALG-BOOKS؟</h3>
-              <p className="text-[12.5px] mt-1" style={{ color: "var(--muted)" }}>
-                سيتم إغلاق واجهة التطبيق. بياناتك محفوظة في قاعدة البيانات ويمكنك إعادة الفتح في أي وقت.
-              </p>
-              <div className="mt-4 flex gap-2 justify-center">
-                <button className="btn" onClick={() => setConfirmClose(false)}>
-                  إلغاء
-                </button>
-                <button className="btn btn-primary" onClick={() => setLocked(true)}>
-                  إغلاق التطبيق
-                </button>
+      <Toasts />
+
+      {loading ? (
+        <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-6" style={{ background: "radial-gradient(ellipse at 50% 35%, #1e3a65 0%, #101827 62%, #0b1220 100%)" }} role="status" aria-live="polite">
+          <div className="flex flex-col items-center animate-[rise_.5s_ease-out_both]">
+            <div className="relative grid place-items-center rounded-2xl p-5" style={{ background: "rgba(255,255,255,.06)", border: "1px solid rgba(148,163,184,.2)", boxShadow: "0 25px 80px rgba(0,0,0,.35)" }}>
+              <span className="absolute inset-0 rounded-2xl animate-ping opacity-10" style={{ background: "var(--primary)" }} />
+              <Logo size={74} />
+            </div>
+            <p className="mt-6 text-[22px] font-black tracking-wide text-white">ALG-BOOKS</p>
+            <p className="mt-1 text-[13px]" style={{ color: "#b8c5da" }}>نظام إدارة المكتبة والمطبعة</p>
+            <div className="mt-8 w-[min(320px,75vw)]">
+              <div className="flex justify-between mb-2 text-[11px]" style={{ color: "#b8c5da" }}>
+                <span>جارٍ تجهيز مساحة العمل…</span>                <span className="mono">…</span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full" style={{ background: "rgba(255,255,255,.12)" }}>
+                <div className="splash-progress h-full rounded-full" style={{ background: "linear-gradient(90deg, #3b82f6, #f59e0b)", boxShadow: "0 0 18px rgba(59,130,246,.55)" }} />
               </div>
             </div>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {locked ? (
-          <motion.div
-            className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-4"
-            style={{ background: "var(--sidebar)" }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <Logo size={72} />
-            <div className="stamp" style={{ color: "#93c5fd" }}>ALG-BOOKS · CLOSED</div>
-            <p className="text-[13px]" style={{ color: "#cbd5e1" }}>
-              تم إغلاق التطبيق — {data?.library?.name ?? ""}
-            </p>
-            <button className="btn btn-accent" onClick={() => setLocked(false)}>
-              إعادة فتح التطبيق
-            </button>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
-
-      <Toasts />
+          </div>
+        </div>
+      ) : null}
 
       <style>{`
         .titlebtn {
@@ -361,7 +339,6 @@ export function Logo({ size = 28 }: { size?: number }) {
 /* ── basket panel ───────────────────────────────────────────── */
 function BasketPanel({ onClose }: { onClose: () => void }) {
   const { basket, updateBasket, removeFromBasket, clearBasket, action, refresh, toast, data } = useApp();
-  const [student, setStudent] = useState("");
   const [discountPct, setDiscountPct] = useState(0);
   const [status, setStatus] = useState("new");
   const [saving, setSaving] = useState(false);
@@ -371,13 +348,27 @@ function BasketPanel({ onClose }: { onClose: () => void }) {
   const total = subtotal - discount;
   const sheets = basket.reduce((a, i) => a + i.sheets * i.qty, 0);
 
+  const toggleCover = (item: BasketItem) => {
+    const staple = !item.staple;
+    const price = calcPrice({
+      pages: item.pages,
+      mode: item.mode,
+      duplex: item.duplex,
+      bindingKey: item.binding,
+      plastic: item.plastic,
+      cardboard: item.cardboard,
+      staple,
+      config: data?.pricing,
+    });
+    updateBasket(item.key, { staple, unitPrice: price.total, lineTotal: price.total * item.qty });
+  };
+
   const save = async (finalStatus: string) => {
     if (!basket.length) return toast("الكيتيب فارغ", "err");
     setSaving(true);
     try {
       const order = await action({
         action: "createOrder",
-        studentName: student || null,
         discountPct,
         status: finalStatus,
         items: basket.map((i) => ({
@@ -385,7 +376,6 @@ function BasketPanel({ onClose }: { onClose: () => void }) {
           partId: i.partId,
           label: i.label,
           subject: i.subject,
-          teacher: i.teacher,
           qty: i.qty,
           sheets: i.sheets,
           mode: i.mode,
@@ -397,7 +387,6 @@ function BasketPanel({ onClose }: { onClose: () => void }) {
       await refresh();
       toast(`تم حفظ الطلب ${order.orderNo}`, "ok");
       clearBasket();
-      setStudent("");
       setDiscountPct(0);
       setStatus("new");
       onClose();
@@ -408,13 +397,19 @@ function BasketPanel({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const openInFoxit = () => {
-    const files = basket.map((i) => i.partId).filter(Boolean);
-    if (!files.length) {
-      toast("لا توجد ملفات PDF مرفقة بهذه البنود — استورد الملف أولاً من استوديو PDF", "info");
+  const openForPrinting = () => {
+    const bookId = basket.find((item) => item.bookId)?.bookId;
+    const book = data?.books?.find((item: any) => item.id === bookId);
+    if (!book?.filePath) {
+      toast("لا يوجد ملف PDF محفوظ لهذه البنود — افتح الملف من استوديو PDF أولاً", "info");
       return;
     }
-    toast("سيتم فتح الملفات في Foxit Reader — سجّل تأكيد الطباعة يدوياً بعد الطباعة", "info");
+    const pdfWindow = window.open(`/api/file/${encodeURIComponent(book.filePath)}`, "_blank");
+    if (!pdfWindow) toast("منع المتصفح فتح الملف — اسمح بالنوافذ المنبثقة ثم أعد المحاولة", "err");
+    else {
+      pdfWindow.opener = null;
+      toast("استخدم زر الطباعة في عارض PDF لاختيار الطابعة من النظام", "info");
+    }
   };
 
   return (
@@ -446,7 +441,7 @@ function BasketPanel({ onClose }: { onClose: () => void }) {
                   <div className="min-w-0 flex-1">
                     <p className="text-[13px] font-extrabold leading-snug">{item.label}</p>
                     <p className="text-[11.5px] mt-0.5" style={{ color: "var(--muted)" }}>
-                      {item.subject ?? ""} {item.teacher ? `· ${item.teacher}` : ""}
+                      {item.subject ?? ""}
                     </p>
                   </div>
                   <button className="btn btn-ghost btn-sm" onClick={() => removeFromBasket(item.key)} title="إزالة">
@@ -459,15 +454,25 @@ function BasketPanel({ onClose }: { onClose: () => void }) {
                   <Badge>{item.duplex ? "وجهان" : "وجه واحد"}</Badge>
                   <Badge tone="amber">{item.sheets} ورقة</Badge>
                   <Badge>{item.binding === "small" ? "تجليد صغير" : item.binding === "medium" ? "تجليد وسط" : "تجليد كبير"}</Badge>
+                  <label className="badge cursor-pointer">
+                    <input type="checkbox" checked={item.staple} onChange={() => toggleCover(item)} style={{ accentColor: "var(--primary)" }} />
+                    غلاف + تدبيس
+                  </label>
                 </div>
 
                 <div className="flex items-center gap-2 mt-2.5">
                   <div className="flex items-center gap-1" style={{ border: "1px solid var(--line)", borderRadius: 3 }}>
-                    <button className="btn btn-ghost btn-sm" onClick={() => updateBasket(item.key, { qty: Math.max(1, item.qty - 1) })} aria-label="إنقاص">
+                    <button className="btn btn-ghost btn-sm" onClick={() => {
+                      const qty = Math.max(1, item.qty - 1);
+                      updateBasket(item.key, { qty, lineTotal: item.unitPrice * qty });
+                    }} aria-label="إنقاص">
                       <MinusCircle size={13} />
                     </button>
                     <span className="mono text-[13px] w-6 text-center font-bold">{item.qty}</span>
-                    <button className="btn btn-ghost btn-sm" onClick={() => updateBasket(item.key, { qty: item.qty + 1 })} aria-label="زيادة">
+                    <button className="btn btn-ghost btn-sm" onClick={() => {
+                      const qty = item.qty + 1;
+                      updateBasket(item.key, { qty, lineTotal: item.unitPrice * qty });
+                    }} aria-label="زيادة">
                       <PlusCircle size={13} />
                     </button>
                   </div>
@@ -484,10 +489,6 @@ function BasketPanel({ onClose }: { onClose: () => void }) {
 
       <div className="px-4 py-3.5 flex flex-col gap-2.5" style={{ borderTop: "1px solid var(--line)", background: "var(--card-2)" }}>
         <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="lbl">اسم الطالب</label>
-            <input className="field" value={student} onChange={(e) => setStudent(e.target.value)} placeholder="اختياري" />
-          </div>
           <div>
             <label className="lbl">خصم %</label>
             <input
@@ -522,9 +523,9 @@ function BasketPanel({ onClose }: { onClose: () => void }) {
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button className="btn" onClick={openInFoxit} disabled={!basket.length}>
-            <ExternalLink size={14} /> فتح في Foxit
+        <div className="grid grid-cols-1 gap-2">
+          <button className="btn" onClick={openForPrinting} disabled={!basket.length}>
+            <ExternalLink size={14} /> فتح PDF للطباعة
           </button>
           <button className="btn" onClick={() => save("preparing")} disabled={!basket.length || saving}>
             حفظ الطلب

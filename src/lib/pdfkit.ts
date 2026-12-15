@@ -168,8 +168,6 @@ function sanitize(s: string) {
 export type CoverInput = {
   library: string;
   phone: string;
-  student?: string;
-  teacher: string;
   subject: string;
   part: string;
   year: string;
@@ -239,9 +237,7 @@ export async function makeCover(input: CoverInput): Promise<string> {
   };
 
   line("المادة / الجزء", input.part, true);
-  line("المعلّم", input.teacher);
   line("المادة الدراسية", input.subject);
-  if (input.student) line("اسم الطالب", input.student);
   line("العام الدراسي", input.year);
   line("التليفون", input.phone);
 
@@ -257,7 +253,7 @@ export async function makeCover(input: CoverInput): Promise<string> {
   ctx.textAlign = "right";
   ctx.direction = "rtl";
   ctx.font = "700 30px Cairo, sans-serif";
-  ctx.fillText("م/ وائل الجمال", W - 130, H - 140);
+  ctx.fillText(input.library, W - 130, H - 140);
 
   return canvas.toDataURL("image/png");
 }

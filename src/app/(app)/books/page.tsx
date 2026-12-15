@@ -40,7 +40,6 @@ function BooksInner() {
   const [stage, setStage] = useState(0);
   const [grade, setGrade] = useState(0);
   const [subject, setSubject] = useState(0);
-  const [teacher, setTeacher] = useState(0);
   const [favOnly, setFavOnly] = useState(false);
   const [editing, setEditing] = useState<BookRow | null>(null);
   const [creating, setCreating] = useState(false);
@@ -61,15 +60,14 @@ function BooksInner() {
       if (stage && b.stageId !== stage) return false;
       if (grade && b.gradeId !== grade) return false;
       if (subject && b.subjectId !== subject) return false;
-      if (teacher && b.teacherId !== teacher) return false;
       if (favOnly && !b.favorite) return false;
       if (q.trim()) {
-        const hay = `${b.title} ${b.teacherName} ${b.subjectName} ${b.gradeName} ${b.description ?? ""}`.toLowerCase();
+        const hay = `${b.title} ${b.subjectName} ${b.gradeName} ${b.description ?? ""}`.toLowerCase();
         if (!hay.includes(q.trim().toLowerCase())) return false;
       }
       return true;
     });
-  }, [data, stage, grade, subject, teacher, favOnly, q]);
+  }, [data, stage, grade, subject, favOnly, q]);
 
   const pricing: PricingConfig = data?.pricing;
 
@@ -124,7 +122,6 @@ function BooksInner() {
       bookId: b.id,
       label: b.title,
       subject: b.subjectName,
-      teacher: b.teacherName,
       pages: b.pageCount ?? 0,
       sheets: p.sheets,
       mode: b.colorPrint ? "color" : "bw",
@@ -162,7 +159,7 @@ function BooksInner() {
               data-global-search
               className="field"
               style={{ paddingInlineStart: 30 }}
-              placeholder="ابحث بالعنوان أو المعلم أو المادة…  (Ctrl+F)"
+              placeholder="ابحث بالعنوان أو المادة…  (Ctrl+F)"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
@@ -185,19 +182,13 @@ function BooksInner() {
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>
-          <select className="field" value={teacher} onChange={(e) => setTeacher(Number(e.target.value))}>
-            <option value={0}>كل المعلمين</option>
-            {(data?.teachers ?? []).map((t: any) => (
-              <option key={t.id} value={t.id}>{t.name}</option>
-            ))}
-          </select>
         </div>
 
         <div className="px-4 py-2 flex items-center gap-2 flex-wrap">
           <button className={`btn btn-sm ${favOnly ? "btn-accent" : ""}`} onClick={() => setFavOnly((v) => !v)}>
             <Star size={13} /> المفضلة فقط
           </button>
-          <Badge tone="blue">المرحلة ← الصف ← المادة ← المعلم ← الكتاب ← الأجزاء</Badge>
+          <Badge tone="blue">المرحلة ← الصف ← المادة ← الكتاب ← الأجزاء</Badge>
           <span className="stamp ms-auto">SHEETS ≠ PAGES · الأوراق المادية تختلف عن صفحات PDF</span>
         </div>
       </section>
@@ -257,7 +248,7 @@ function BooksInner() {
                   <div className="absolute inset-x-2 bottom-2">
                     <p className="text-white font-extrabold text-[13.5px] leading-snug line-clamp-2">{b.title}</p>
                     <p className="text-[11.5px] mt-0.5" style={{ color: "#cbd5e1" }}>
-                      {b.teacherName} · {b.subjectName}
+                      {b.subjectName}
                     </p>
                   </div>
                 </div>
@@ -284,7 +275,7 @@ function BooksInner() {
                     <span className="font-bold text-end text-[11.5px]">{p.suggestedBinding}</span>
                     <span style={{ color: "var(--muted)" }}>السعر المحسوب</span>
                     <span className="mono font-bold text-end" style={{ color: "var(--accent)", fontSize: 14 }}>
-                      {b.fixedPrice ? egp(Number(b.fixedPrice)) : egp(p.total)}
+                      {egp(p.total)}
                     </span>
                     <span style={{ color: "var(--muted)" }}>مرات الطباعة</span>
                     <span className="mono font-bold text-end">{b.printCount ?? 0}</span>
@@ -378,14 +369,12 @@ function BookForm({ open, book, data, onClose, onSaved }: any) {
             stageId: data?.stages?.[2]?.id ?? data?.stages?.[0]?.id ?? 1,
             gradeId: 0,
             subjectId: 0,
-            teacherId: data?.teachers?.[0]?.id ?? 1,
             academicYear: data?.library?.academicYear ?? "2025/2026",
             solved: false,
             colorPrint: false,
             booklet: false,
             description: "",
             printNotes: "",
-            fixedPrice: "",
             cover: COVERS[0],
           },
     );
@@ -453,18 +442,8 @@ function BookForm({ open, book, data, onClose, onSaved }: any) {
             ))}
           </select>
         </Field>
-        <Field label="المعلّم" latin="TEACHER">
-          <select className="field" value={form.teacherId ?? 0} onChange={(e) => set("teacherId", Number(e.target.value))}>
-            {(data?.teachers ?? []).map((t: any) => (
-              <option key={t.id} value={t.id}>{t.name}</option>
-            ))}
-          </select>
-        </Field>
         <Field label="العام الدراسي" latin="YEAR">
           <input className="field mono" value={form.academicYear ?? ""} onChange={(e) => set("academicYear", e.target.value)} />
-        </Field>
-        <Field label="سعر ثابت (اختياري)" latin="FIXED PRICE EGP">
-          <input className="field mono" type="number" min={0} value={form.fixedPrice ?? ""} onChange={(e) => set("fixedPrice", e.target.value)} placeholder="يُحسب تلقائياً" />
         </Field>
 
         <div className="sm:col-span-2 flex flex-wrap gap-4 py-1">
@@ -576,7 +555,7 @@ function BookPreview({ book, data, pricing, onClose, onAdd }: any) {
                 <tr>
                   <td className="font-extrabold">الإجمالي (تقديري)</td>
                   <td className="mono text-end font-extrabold" style={{ color: "var(--accent)", fontSize: 15 }}>
-                    {egp(book.fixedPrice ? Number(book.fixedPrice) : p.total)} ج.م
+                    {egp(p.total)} ج.م
                   </td>
                 </tr>
               </tbody>

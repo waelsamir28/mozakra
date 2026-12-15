@@ -1,19 +1,22 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { Cairo, IBM_Plex_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import { AppProvider } from "@/lib/store";
 
-const cairo = Cairo({
-  subsets: ["arabic", "latin"],
-  weight: ["400", "600", "700", "800", "900"],
+const cairo = localFont({
+  src: "../assets/fonts/Cairo-Variable.ttf",
+  weight: "200 1000",
   variable: "--font-cairo",
   display: "swap",
 });
 
-const plex = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+const plex = localFont({
+  src: [
+    { path: "../assets/fonts/IBMPlexMono-Regular.ttf", weight: "400" },
+    { path: "../assets/fonts/IBMPlexMono-Medium.ttf", weight: "500" },
+    { path: "../assets/fonts/IBMPlexMono-SemiBold.ttf", weight: "600" },
+  ],
   variable: "--font-plex",
   display: "swap",
 });
@@ -21,7 +24,7 @@ const plex = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "ALG-BOOKS — نظام إدارة المكتبة والمطبعة",
   description:
-    "نظام احترافي لإدارة الكتب والمذكرات وملفات PDF والتقطيع والطباعة وطلبات الطلاب وتكاليف المواد والمبيعات — م/ وائل الجمال 01222355769",
+    "نظام لإدارة الكتب وملفات PDF والطباعة والمبيعات النقدية والمخزون.",
 };
 
 export const viewport: Viewport = {

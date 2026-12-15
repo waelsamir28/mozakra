@@ -1,24 +1,29 @@
-import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
+import fs from "node:fs";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
+import * as schema from "./schema";
 
-const databaseUrl = process.env.DATABASE_URL;
+const dataDirectory = process.env.ALG_BOOKS_DATA_DIR ?? path.join(process.cwd(), ".data");
+const databasePath = process.env.ALG_BOOKS_DB_PATH ?? path.join(dataDirectory, "algbooks.sqlite");
 
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is required");
+fs.mkdirSync(path.dirname(databasePath), { recursive: true });
+
+const sqlite = new Database(databasePath);
+sqlite.pragma("journal_mode = WAL");
+sqlite.pragma("foreign_keys = OFF");
+
+export const db = drizzle(sqlite, { schema });
+
+try {
+  migrate(db, { migrationsFolder: path.join(process.cwd(), "src/db/migrations") });
+  sqlite.pragma("foreign_keys = ON");
+  const violations = sqlite.prepare("PRAGMA foreign_key_check").all();
+  if (violations.length) {
+    throw new Error(`SQLite foreign-key check failed with ${violations.length} violation(s).`);
+  }
+} catch (error) {
+  sqlite.close();
+  throw error;
 }
-
-const globalForDb = globalThis as typeof globalThis & {
-  __arenaNextJsPostgresqlPool?: Pool;
-};
-
-export const pool =
-  globalForDb.__arenaNextJsPostgresqlPool ??
-  new Pool({
-    connectionString: databaseUrl,
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  globalForDb.__arenaNextJsPostgresqlPool = pool;
-}
-
-export const db = drizzle(pool);

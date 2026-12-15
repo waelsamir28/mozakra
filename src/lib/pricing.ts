@@ -24,7 +24,7 @@ export type PricingConfig = {
   paper: { a470: number; a480: number };
   binding: BindingRule[];
   covers: { plastic: number; cardboard: number; staple: number };
-  discounts: { teacherDefault: number; bulkQty: number; bulkPct: number };
+  discounts: { bulkQty: number; bulkPct: number };
   rounding: { mode: "none" | "one" | "five" | "custom"; step: number };
   margin: { defaultPct: number };
 };
@@ -38,7 +38,7 @@ export const DEFAULT_PRICING: PricingConfig = {
     { key: "large", label: "تجليد كبير", maxSheets: 9999, price: 28 },
   ],
   covers: { plastic: 6, cardboard: 14, staple: 4 },
-  discounts: { teacherDefault: 0, bulkQty: 10, bulkPct: 5 },
+  discounts: { bulkQty: 10, bulkPct: 5 },
   rounding: { mode: "five", step: 5 },
   margin: { defaultPct: 25 },
 };
@@ -188,7 +188,7 @@ export const ORDER_STATUS: { key: string; label: string; tone: string }[] = [
 
 export const PRINT_STATUS: { key: string; label: string; tone: string }[] = [
   { key: "prepared", label: "محضّر", tone: "slate" },
-  { key: "opened", label: "فُتح في Foxit", tone: "blue" },
+  { key: "opened", label: "فُتح PDF", tone: "blue" },
   { key: "confirmed", label: "تأكيد الطباعة", tone: "amber" },
   { key: "completed", label: "مكتمل", tone: "green" },
   { key: "cancelled", label: "ملغي", tone: "red" },

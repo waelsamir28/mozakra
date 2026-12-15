@@ -41,7 +41,6 @@ export default function ReportsPage() {
   }, [orders]);
   const maxDay = Math.max(1, ...byDay.map(([, v]) => v));
 
-  const byTeacher = groupSum(items, (i) => i.teacher ?? "غير محدد", (i) => Number(i.lineTotal));
   const bySubject = groupSum(items, (i) => i.subject ?? "غير محدد", (i) => Number(i.lineTotal));
   const byBook = groupSum(items, (i) => i.label, (i) => Number(i.lineTotal));
 
@@ -53,12 +52,11 @@ export default function ReportsPage() {
   if (loading) return <Spinner label="جارٍ إعداد التقارير…" />;
 
   const exportCsv = () => {
-    const rows = [["رقم الطلب", "التاريخ", "الطالب", "الحالة", "المجموع", "الخصم", "المواد", "الربح"]];
+    const rows = [["رقم الطلب", "التاريخ", "الحالة", "المجموع", "الخصم", "المواد", "الربح"]];
     orders.forEach((o: any) =>
       rows.push([
         o.orderNo,
         new Date(o.createdAt).toISOString().slice(0, 10),
-        o.studentName ?? "",
         ORDER_STATUS.find((s) => s.key === o.status)?.label ?? o.status,
         String(o.total),
         String(o.discountAmount),
@@ -167,35 +165,6 @@ export default function ReportsPage() {
                     <tr key={k}>
                       <td className="mono">{String(i + 1).padStart(2, "0")}</td>
                       <td className="font-semibold max-w-[260px] truncate">{k}</td>
-                      <td className="mono">{c}</td>
-                      <td className="mono font-bold">{egp(v)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="text-[12.5px] text-center py-6" style={{ color: "var(--muted)" }}>لا بيانات.</p>
-            )}
-          </div>
-        </section>
-
-        {/* teacher */}
-        <section className="card overflow-hidden">
-          <Band idx="C" title="المبيعات حسب المعلم" sub="BY TEACHER" />
-          <div className="p-3 scroll" style={{ maxHeight: 260 }}>
-            {byTeacher.length ? (
-              <table className="ledger">
-                <thead>
-                  <tr>
-                    <th>المعلّم</th>
-                    <th>بنود</th>
-                    <th>القيمة</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {byTeacher.map(([k, v, c]) => (
-                    <tr key={k}>
-                      <td className="font-semibold">{k}</td>
                       <td className="mono">{c}</td>
                       <td className="mono font-bold">{egp(v)}</td>
                     </tr>

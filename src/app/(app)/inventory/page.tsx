@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { PackagePlus, ArrowDownToLine, ArrowUpFromLine, SlidersHorizontal, AlertTriangle } from "lucide-react";
 import { useApp, egp, relTime } from "@/lib/store";
 import { Band, Badge, Modal, Spinner, Empty, Field } from "@/components/ui";
@@ -9,7 +9,7 @@ const CAT: Record<string, string> = {
   paper: "ورق",
   cover: "أغلفة",
   finishing: "تشطيبات",
-  binding: "تجليد",
+  binding: "تجليد سلك",
   other: "أخرى",
 };
 
@@ -20,15 +20,13 @@ export default function InventoryPage() {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const materials = data?.materials ?? [];
+  const materials = (data?.materials ?? []).filter((material: any) => ["paper", "cover", "binding"].includes(material.category));
   const valuation = materials.reduce((a: number, m: any) => a + Number(m.stock) * Number(m.unitCost), 0);
   const low = materials.filter((m: any) => Number(m.stock) <= Number(m.minStock));
-  const txns = data?.invTxns ?? [];
+  const materialIds = new Set(materials.map((material: any) => material.id));
+  const txns = (data?.invTxns ?? []).filter((txn: any) => materialIds.has(txn.materialId));
 
-  const shown = useMemo(
-    () => materials.filter((m: any) => (filter ? m.category === filter : true)),
-    [materials, filter],
-  );
+  const shown = materials.filter((m: any) => (filter ? m.category === filter : true));
 
   if (loading) return <Spinner label="جارٍ تحميل المخزون…" />;
 
@@ -57,7 +55,7 @@ export default function InventoryPage() {
         </div>
 
         <div className="px-4 py-2.5 flex gap-1.5 flex-wrap" style={{ borderBottom: "1px solid var(--line)" }}>
-          {[["", "الكل"], ["paper", "ورق"], ["cover", "أغلفة"], ["binding", "تجليد"], ["finishing", "تشطيبات"]].map(([k, l]) => (
+          {[["", "الكل"], ["paper", "ورق"], ["cover", "أغلفة"], ["binding", "تجليد سلك"]].map(([k, l]) => (
             <button key={k} className={`btn btn-sm ${filter === k ? "btn-primary" : ""}`} onClick={() => setFilter(k)}>
               {l}
             </button>
@@ -288,9 +286,7 @@ function AddMaterial({ open, onClose }: any) {
           <select className="field" value={form.category} onChange={(e) => set("category", e.target.value)}>
             <option value="paper">ورق</option>
             <option value="cover">أغلفة</option>
-            <option value="binding">تجليد</option>
-            <option value="finishing">تشطيبات</option>
-            <option value="other">أخرى</option>
+            <option value="binding">تجليد سلك</option>
           </select>
         </Field>
         <Field label="الوحدة" latin="UNIT">

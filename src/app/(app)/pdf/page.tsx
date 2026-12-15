@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Upload,
   Scissors,
@@ -17,9 +17,10 @@ import {
   FileText,
   AlertTriangle,
   ShoppingCart,
+  FolderOpen,
 } from "lucide-react";
 import { useApp, egp } from "@/lib/store";
-import { Band, Badge, Spinner, Empty, Field } from "@/components/ui";
+import { Band, Badge, Spinner, Empty, Field, Modal } from "@/components/ui";
 import { calcPrice, computeSheets, BINDING_LABELS, MODE_LABELS, type PricingConfig } from "@/lib/pricing";
 import {
   loadPdf,
@@ -43,6 +44,11 @@ type PartRow = PartSpec & {
   notes: string;
   price: string;
 };
+type BrowserDirectory = {
+  values: () => AsyncIterable<{ name: string; getFile: () => Promise<File> }>;
+  queryPermission?: (options: { mode: "read" }) => Promise<string>;
+  requestPermission?: (options: { mode: "read" }) => Promise<string>;
+};
 
 const PALETTE = ["#3B82F6", "#F59E0B", "#22C55E", "#A855F7", "#EC4899", "#06B6D4", "#EF4444", "#84CC16"];
 
@@ -56,13 +62,10 @@ export default function PdfPage() {
 
 function PdfInner() {
   const { data, loading, action, refresh, addToBasket, toast, setBasketOpen } = useApp();
+  const router = useRouter();
   const params = useSearchParams();
   const [tab, setTab] = useState<Tab>("split");
-
-  useEffect(() => {
-    if (params.get("import") === "1") setTab("import");
-    if (params.get("split") === "1") setTab("split");
-  }, [params]);
+  const routeTab: Tab = params.get("import") === "1" ? "import" : params.get("split") === "1" ? "split" : tab;
 
   if (loading) return <Spinner label="جارٍ تجهيز استوديو PDF…" />;
 
@@ -80,8 +83,11 @@ function PdfInner() {
             ).map(([k, label, Icon]) => (
               <button
                 key={k}
-                className={`btn btn-sm ${tab === k ? "btn-primary" : ""}`}
-                onClick={() => setTab(k)}
+                className={`btn btn-sm ${routeTab === k ? "btn-primary" : ""}`}
+                onClick={() => {
+                  setTab(k);
+                  if (params.get("import") === "1" || params.get("split") === "1") router.replace("/pdf", { scroll: false });
+                }}
               >
                 <Icon size={13} /> {label}
               </button>
@@ -91,7 +97,7 @@ function PdfInner() {
       </section>
 
       <div className="mt-4">
-        {tab === "import" ? <ImportTab /> : tab === "split" ? <SplitTab /> : <ViewerTab />}
+        {routeTab === "import" ? <ImportTab /> : routeTab === "split" ? <SplitTab /> : <ViewerTab />}
       </div>
     </div>
   );
@@ -105,7 +111,17 @@ function ImportTab() {
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string[]>([]);
   const [defs, setDefs] = useState<any>({});
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [previewPage, setPreviewPage] = useState(1);
+  const [previewPages, setPreviewPages] = useState(0);
+  const [bookTitle, setBookTitle] = useState("");
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [parts, setParts] = useState<PartSpec[]>([]);
+  const [watchedFolder, setWatchedFolder] = useState<BrowserDirectory | null>(null);
+  const [watchedFiles, setWatchedFiles] = useState<File[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const coverRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!data) return;
@@ -113,49 +129,119 @@ function ImportTab() {
       stageId: d.stageId ?? data.stages?.[2]?.id ?? 1,
       gradeId: d.gradeId ?? 0,
       subjectId: d.subjectId ?? 0,
-      teacherId: d.teacherId ?? data.teachers?.[0]?.id ?? 1,
     }));
   }, [data]);
+
+  useEffect(() => {
+    if (!watchedFolder) return;
+    let active = true;
+    const scan = async () => {
+      try {
+        const permission = await watchedFolder.queryPermission?.({ mode: "read" });
+        if (permission && permission !== "granted") {
+          if (active) {
+            setWatchedFolder(null);
+            setWatchedFiles([]);
+          }
+          return;
+        }
+        const found: File[] = [];
+        for await (const entry of watchedFolder.values()) {
+          if (entry.name.toLowerCase().endsWith(".pdf")) found.push(await entry.getFile());
+        }
+        if (active) {
+          const knownNames = new Set((data?.books ?? []).map((book: any) => book.fileName));
+          setWatchedFiles(found.filter((file) => !knownNames.has(file.name)));
+        }
+      } catch {
+        if (active) setWatchedFiles([]);
+      }
+    };
+    void scan();
+    const timer = window.setInterval(scan, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [watchedFolder, data]);
 
   const grades = (data?.grades ?? []).filter((g: any) => g.stageId === Number(defs.stageId));
   const subjects = (data?.subjects ?? []).filter((s: any) => s.stageId === Number(defs.stageId));
 
-  const handleFiles = async (files: FileList | File[]) => {
-    const list = Array.from(files).filter((f) => f.name.toLowerCase().endsWith(".pdf") || f.type === "application/pdf");
-    if (!list.length) return toast("لا توجد ملفات PDF صالحة", "err");
+  const openPreview = async (file: File) => {
+    if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") return toast("اختر ملف PDF صالحاً", "err");
+    const duplicate = (data?.books ?? []).find((book: any) => book.fileName === file.name);
+    if (duplicate) return toast(`الملف مستورد مسبقاً باسم «${duplicate.title}»`, "err");
+    const pageCount = await pageCountOf(await file.arrayBuffer());
+    if (!pageCount) return toast("الملف تالف أو محمي بكلمة مرور", "err");
+    setSelectedFile(file);
+    setBookTitle(file.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim());
+    setPreviewUrl(URL.createObjectURL(file));
+    setPreviewPages(pageCount);
+    setPreviewPage(1);
+    setCoverFile(null);
+    setParts([{ name: "الجزء الأول", from: 1, to: pageCount }]);
+  };
+
+  const closePreview = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setSelectedFile(null);
+    setPreviewUrl("");
+    setCoverFile(null);
+  };
+
+  const chooseWatchedFolder = async () => {
+    const picker = (window as Window & { showDirectoryPicker?: () => Promise<BrowserDirectory> }).showDirectoryPicker;
+    if (!picker) return toast("مراقبة المجلد غير متاحة في هذا المتصفح؛ استخدم اختيار ملف أو السحب والإفلات", "info");
+    try {
+      const folder = await picker();
+      const permission = await folder.requestPermission?.({ mode: "read" });
+      if (permission && permission !== "granted") return toast("لم يُمنح إذن قراءة المجلد", "err");
+      setWatchedFolder(folder);
+      setWatchedFiles([]);
+      toast("بدأ فحص المجلد أثناء بقاء صفحة الاستيراد مفتوحة", "info");
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      toast("تعذّر فتح المجلد في المتصفح", "err");
+    }
+  };
+
+  const handleFiles = async () => {
+    const file = selectedFile;
+    if (!file) return;
+    const planIssues = validatePlan(parts, previewPages);
+    if (planIssues.length) return toast(planIssues[0].message, "err");
     setBusy(true);
-    for (const file of list) {
-      const dup = (data?.books ?? []).find((b: any) => b.fileName === file.name);
-      if (dup) {
-        setLog((l) => [`⛔ مكرر: ${file.name} مسجّل مسبقاً ككتاب «${dup.title}»`, ...l]);
-        continue;
+    try {
+      const original = await file.arrayBuffer();
+      const pages = await pageCountOf(original);
+      if (!pages) throw new Error("الملف تالف أو محمي بكلمة مرور");
+      const title = bookTitle.trim();
+      if (!title) throw new Error("عنوان الكتاب مطلوب");
+      let uploadBlob: Blob = new Blob([original], { type: "application/pdf" });
+      if (coverFile) {
+        const coverData = await imageFileToPng(coverFile);
+        const [covered] = await buildParts(original, [{ name: title, from: 1, to: pages, cover: coverData }]);
+        uploadBlob = covered.blob;
       }
-      try {
-        const buf = await file.arrayBuffer();
-        const pages = await pageCountOf(buf);
-        if (!pages) {
-          setLog((l) => [`⛔ ملف تالف أو محمي: ${file.name}`, ...l]);
-          continue;
-        }
-        const thumb = await firstPageThumb(buf);
-        const title = file.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim();
-        const book = await action({
+      const savedPages = pages + (coverFile ? 1 : 0);
+      const thumb = await firstPageThumb(await uploadBlob.arrayBuffer());
+      const book = await action({
           action: "createBook",
           title,
           stageId: Number(defs.stageId),
           gradeId: Number(defs.gradeId) || (grades[0]?.id ?? 1),
-          subjectId: Number(defs.subjectId) || (subjects[0]?.id ?? 1),
-          teacherId: Number(defs.teacherId),
+          subjectId: Number(defs.subjectId) || (subjects[0]?.id ?? 0),
           academicYear: data?.library?.academicYear,
           description: `مُستورد من ملف ${file.name}`,
-          pageCount: pages,
+          pageCount: savedPages,
           cover: ["/images/cover-a.jpg", "/images/cover-b.jpg", "/images/cover-c.jpg"][Math.floor(Math.random() * 3)],
         });
         const fd = new FormData();
         fd.set("kind", "import");
-        fd.set("file", file);
+        fd.set("file", new File([uploadBlob], file.name, { type: "application/pdf" }));
         fd.set("bookId", String(book.id));
-        fd.set("pageCount", String(pages));
+        fd.set("pageCount", String(savedPages));
         const res = await fetch("/api/upload", { method: "POST", body: fd });
         if (!res.ok) throw new Error("فشل حفظ الملف");
         if (thumb) {
@@ -165,13 +251,29 @@ function ImportTab() {
           tf.set("data", thumb);
           await fetch("/api/upload", { method: "POST", body: tf });
         }
-        setLog((l) => [`✅ ${file.name} — ${pages} صفحة — تم الاستيراد`, ...l]);
+        for (const [index, part] of parts.entries()) {
+          await action({
+            action: "createPart",
+            bookId: book.id,
+            name: part.name,
+            startPage: part.from + (coverFile ? 1 : 0),
+            endPage: part.to + (coverFile ? 1 : 0),
+            pageCount: part.to - part.from + 1,
+            sheets: Math.ceil((part.to - part.from + 1) / 2),
+            sortOrder: index,
+            binding: "small",
+            mode: "bw",
+            duplex: true,
+          });
+        }
+        setLog((l) => [`✅ ${file.name} — ${savedPages} صفحة — ${parts.length} أجزاء`, ...l]);
+        await refresh();
+        closePreview();
       } catch (e) {
         setLog((l) => [`⛔ ${file.name}: ${e instanceof Error ? e.message : "خطأ"}`, ...l]);
+      } finally {
+        setBusy(false);
       }
-    }
-    await refresh();
-    setBusy(false);
   };
 
   return (
@@ -190,7 +292,8 @@ function ImportTab() {
             onDrop={(e) => {
               e.preventDefault();
               setDrag(false);
-              handleFiles(e.dataTransfer.files);
+              const file = e.dataTransfer.files?.[0];
+              if (file) void openPreview(file);
             }}
             onClick={() => inputRef.current?.click()}
             className="cursor-pointer flex flex-col items-center justify-center text-center py-14 px-6 rounded-[4px] transition-colors"
@@ -200,9 +303,9 @@ function ImportTab() {
             }}
           >
             <Upload size={30} style={{ color: drag ? "var(--accent)" : "var(--primary)" }} />
-            <p className="mt-3 text-[14.5px] font-extrabold">أفلت ملفات PDF هنا أو اضغط للاختيار</p>
+            <p className="mt-3 text-[14.5px] font-extrabold">أفلت ملف PDF أو اضغط للاختيار</p>
             <p className="text-[12.5px] mt-1" style={{ color: "var(--muted)" }}>
-              يُستخرج عدد الصفحات ويُولَّد غلاف مصغّر تلقائياً من الصفحة الأولى — مع كشف الملفات المكررة.
+              عاين الملف، قسّمه إلى أجزاء مسمّاة، وأضف صورة غلاف اختيارية قبل الحفظ.
             </p>
             {busy ? <p className="mt-3 text-[12.5px] font-bold" style={{ color: "var(--accent)" }}>جارٍ المعالجة…</p> : null}
           </div>
@@ -210,10 +313,10 @@ function ImportTab() {
             ref={inputRef}
             type="file"
             accept="application/pdf,.pdf"
-            multiple
             className="hidden"
             onChange={(e) => {
-              if (e.target.files) handleFiles(e.target.files);
+              const file = e.target.files?.[0];
+              if (file) void openPreview(file);
               e.target.value = "";
             }}
           />
@@ -223,6 +326,20 @@ function ImportTab() {
               {line50(log)}
             </div>
           ) : null}
+          <div className="mt-4 p-3 rounded-[3px]" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }}>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button className="btn btn-sm" onClick={chooseWatchedFolder}><FolderOpen size={13} /> اختيار مجلد للمراقبة</button>
+              {watchedFolder ? <button className="btn btn-sm" onClick={() => { setWatchedFolder(null); setWatchedFiles([]); }}>إيقاف</button> : null}
+              <span className="text-[11px]" style={{ color: "var(--muted)" }}>
+                {watchedFolder ? `فحص كل 3 ثوانٍ · ${watchedFiles.length} ملف جديد` : "تعمل المراقبة ما دامت هذه الصفحة مفتوحة وبإذن صريح"}
+              </span>
+            </div>
+            {watchedFiles.map((file) => (
+              <button key={`${file.name}-${file.lastModified}`} className="btn btn-ghost btn-sm mt-2 me-1" onClick={() => void openPreview(file)}>
+                {file.name} · استيراد
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -252,20 +369,94 @@ function ImportTab() {
               ))}
             </select>
           </Field>
-          <Field label="المعلّم" latin="TEACHER">
-            <select className="field" value={defs.teacherId ?? 0} onChange={(e) => setDefs((d: any) => ({ ...d, teacherId: Number(e.target.value) }))}>
-              {(data?.teachers ?? []).map((t: any) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
-            </select>
-          </Field>
           <p className="text-[11.5px] leading-relaxed" style={{ color: "var(--muted)" }}>
             تُحفظ الملفات باسم معرّف فريد داخل مجلد التطبيق، ويُحتفظ بالاسم الأصلي كبيانات وصفية فقط.
           </p>
         </div>
       </section>
+
+      <Modal
+        open={!!selectedFile}
+        onClose={closePreview}
+        title={selectedFile?.name ?? "استيراد كتاب"}
+        sub="PDF PREVIEW · SPLIT & IMPORT"
+        width={980}
+        footer={
+          <>
+            <button className="btn ms-auto" onClick={closePreview} disabled={busy}>إلغاء</button>
+            <button className="btn btn-primary" onClick={handleFiles} disabled={busy || !parts.length}>
+              {busy ? "جارٍ الاستيراد…" : "استيراد الكتاب والأجزاء"}
+            </button>
+          </>
+        }
+      >
+        {selectedFile ? (
+          <div className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 mb-2">
+                <button className="btn btn-sm" onClick={() => setPreviewPage((p) => Math.max(1, p - 1))} disabled={previewPage <= 1}><ChevronRight size={14} /></button>
+                <span className="mono text-[12px]">{previewPage} / {previewPages}</span>
+                <button className="btn btn-sm" onClick={() => setPreviewPage((p) => Math.min(previewPages, p + 1))} disabled={previewPage >= previewPages}><ChevronLeft size={14} /></button>
+                <button className="btn btn-sm ms-auto" onClick={() => document.getElementById("import-pdf-frame")?.requestFullscreen?.()}>
+                  <Maximize2 size={13} /> ملء الشاشة
+                </button>
+              </div>
+              <input className="w-full accent-blue-500" aria-label="انتقل إلى صفحة" type="range" min={1} max={previewPages} value={previewPage} onChange={(e) => setPreviewPage(Number(e.target.value))} />
+              <iframe
+                id="import-pdf-frame"
+                title="معاينة ملف PDF"
+                src={`${previewUrl}#page=${previewPage}&zoom=page-fit`}
+                className="mt-2 w-full rounded-[3px] bg-white"
+                style={{ height: "min(58vh, 560px)", border: "1px solid var(--line)" }}
+              />
+            </div>
+            <div className="flex flex-col gap-3">
+              <Field label="عنوان الكتاب">
+                <input className="field" value={bookTitle} onChange={(e) => setBookTitle(e.target.value)} />
+              </Field>
+              <p className="stamp">تقسيم الملف إلى أجزاء</p>
+              {parts.map((part, index) => (
+                <div key={index} className="grid grid-cols-2 gap-2 p-2 rounded-[3px]" style={{ background: "var(--card-2)", border: "1px solid var(--line)" }}>
+                  <Field label={`اسم الجزء ${index + 1}`} className="col-span-2">
+                    <input className="field" value={part.name} onChange={(e) => setParts((all) => all.map((p, i) => i === index ? { ...p, name: e.target.value } : p))} />
+                  </Field>
+                  <Field label="من صفحة">
+                    <input className="field mono" type="number" min={1} max={previewPages} value={part.from} onChange={(e) => setParts((all) => all.map((p, i) => i === index ? { ...p, from: Number(e.target.value) } : p))} />
+                  </Field>
+                  <Field label="إلى صفحة">
+                    <input className="field mono" type="number" min={1} max={previewPages} value={part.to} onChange={(e) => setParts((all) => all.map((p, i) => i === index ? { ...p, to: Number(e.target.value) } : p))} />
+                  </Field>
+                </div>
+              ))}
+              <div className="flex gap-2">
+                <button className="btn btn-sm" onClick={() => {
+                  const last = parts.at(-1)?.to ?? 0;
+                  if (last >= previewPages) return;
+                  setParts((all) => [...all, { name: `الجزء ${all.length + 1}`, from: last + 1, to: previewPages }]);
+                }} disabled={!previewPages || (parts.at(-1)?.to ?? 0) >= previewPages}><Plus size={13} /> جزء جديد</button>
+                {parts.length > 1 ? <button className="btn btn-sm" onClick={() => setParts((all) => all.slice(0, -1))}><Trash2 size={13} /> حذف الأخير</button> : null}
+              </div>
+              <input ref={coverRef} className="hidden" type="file" accept="image/*" onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)} />
+              <button className="btn" onClick={() => coverRef.current?.click()}><Upload size={13} /> {coverFile ? coverFile.name : "اختيار صورة غلاف كأول صفحة"}</button>
+              {coverFile ? <button className="btn btn-ghost btn-sm self-start" onClick={() => setCoverFile(null)}>إزالة الغلاف</button> : null}
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
+}
+
+async function imageFileToPng(file: File): Promise<string> {
+  const image = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("تعذّر قراءة صورة الغلاف");
+  context.drawImage(image, 0, 0);
+  image.close();
+  return canvas.toDataURL("image/png");
 }
 
 function line50(log: string[]) {
@@ -287,7 +478,7 @@ function SplitTab() {
   const [busy, setBusy] = useState(false);
   const [coverOn, setCoverOn] = useState(false);
   const [mono, setMono] = useState(false);
-  const [coverForm, setCoverForm] = useState({ student: "", part: "", teacher: "", subject: "", year: "" });
+  const [coverForm, setCoverForm] = useState({ part: "", subject: "", year: "" });
   const fileRef = useRef<HTMLInputElement>(null);
 
   const files = useMemo(() => (data?.books ?? []).filter((b: any) => b.filePath), [data]);
@@ -303,7 +494,7 @@ function SplitTab() {
       const pages = book.pageCount || (await pageCountOf(buf));
       setSource({ name: book.fileName || book.title, buf, pages, bookId: book.id, path: book.filePath });
       setParts([{ name: `${book.title} — الجزء الأول`, from: 1, to: Math.max(1, Math.ceil(pages / 2)), binding: "small", mode: book.colorPrint ? "color" : "bw", duplex: true, notes: "", price: "" }]);
-      setCoverForm((c) => ({ ...c, teacher: book.teacherName, subject: book.subjectName, year: book.academicYear ?? "", part: "" }));
+      setCoverForm((c) => ({ ...c, subject: book.subjectName, year: book.academicYear ?? "", part: "" }));
     } catch (e) {
       toast(e instanceof Error ? e.message : "فشلت قراءة الملف", "err");
     } finally {
@@ -311,7 +502,7 @@ function SplitTab() {
     }
   };
 
-  const useFile = async (file: File) => {
+  const loadLocalFile = async (file: File) => {
     setLoadingSrc(true);
     try {
       const buf = await file.arrayBuffer();
@@ -319,7 +510,7 @@ function SplitTab() {
       if (!pages) throw new Error("الملف تالف أو محمي بكلمة مرور");
       setSource({ name: file.name, buf, pages });
       setParts([{ name: "الجزء الأول", from: 1, to: pages, binding: "small", mode: "bw", duplex: true, notes: "", price: "" }]);
-      setCoverForm((c) => ({ ...c, part: "", year: data?.library?.academicYear ?? "" }));
+      setCoverForm((c) => ({ ...c, part: "", subject: "", year: data?.library?.academicYear ?? "" }));
       toast(`تم تحميل ${file.name} — ${pages} صفحة`, "ok");
     } catch (e) {
       toast(e instanceof Error ? e.message : "تعذّر فتح الملف", "err");
@@ -362,8 +553,6 @@ function SplitTab() {
             await makeCover({
               library: data?.library?.name ?? "ALG-BOOKS",
               phone: data?.library?.phone ?? "",
-              student: coverForm.student,
-              teacher: coverForm.teacher || source.name,
               subject: coverForm.subject,
               part: p.name,
               year: coverForm.year || data?.library?.academicYear || "",
@@ -431,7 +620,6 @@ function SplitTab() {
         partId: null,
         label: p.name,
         subject: coverForm.subject,
-        teacher: coverForm.teacher,
         pages: p.to - p.from + 1,
         sheets,
         mode: p.mode,
@@ -475,7 +663,7 @@ function SplitTab() {
                 e.preventDefault();
                 setDrag(false);
                 const f = e.dataTransfer.files?.[0];
-                if (f) useFile(f);
+                if (f) loadLocalFile(f);
               }}
               onClick={() => fileRef.current?.click()}
               className="cursor-pointer text-center py-6 px-3 rounded-[3px]"
@@ -492,7 +680,7 @@ function SplitTab() {
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                if (f) useFile(f);
+                if (f) loadLocalFile(f);
                 e.target.value = "";
               }}
             />
@@ -519,12 +707,6 @@ function SplitTab() {
                   <input type="checkbox" checked={mono} onChange={(e) => setMono(e.target.checked)} style={{ accentColor: "var(--primary)", width: 15, height: 15 }} />
                   غلاف أحادي اللون (أبيض وأسود)
                 </label>
-                <Field label="اسم الطالب" latin="STUDENT">
-                  <input className="field" value={coverForm.student} onChange={(e) => setCoverForm((c) => ({ ...c, student: e.target.value }))} placeholder="اختياري" />
-                </Field>
-                <Field label="المعلّم" latin="TEACHER">
-                  <input className="field" value={coverForm.teacher} onChange={(e) => setCoverForm((c) => ({ ...c, teacher: e.target.value }))} />
-                </Field>
                 <Field label="المادة" latin="SUBJECT">
                   <input className="field" value={coverForm.subject} onChange={(e) => setCoverForm((c) => ({ ...c, subject: e.target.value }))} />
                 </Field>
@@ -882,6 +1064,15 @@ function ViewerTab() {
                   <ChevronLeft size={14} />
                 </button>
               </div>
+              <input
+                className="w-full max-w-[560px] accent-blue-500 mb-3"
+                aria-label="انتقل إلى صفحة PDF"
+                type="range"
+                min={1}
+                max={doc.numPages}
+                value={page}
+                onChange={(e) => setPage(Number(e.target.value))}
+              />
             </div>
           </div>
         )}
